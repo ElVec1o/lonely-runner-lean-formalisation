@@ -2,7 +2,7 @@
 
 Author: Vico Bonfioli (GitHub: ElVec1o). Version 1.0.1 (2026-12-24). Not peer reviewed; no human expert has read this paper.
 Licence: code Apache-2.0, paper and text CC-BY-4.0 (see `LICENSE.md`).
-Version DOI (1.0.0, earlier version): 10.5281/zenodo.25599223; concept DOI (all versions): 10.5281/zenodo.25599222. The version DOI of 1.0.1 is recorded in a follow-up commit after the deposit.
+Version DOI (1.0.0, earlier version): 10.5281/zenodo.25599223; concept DOI (all versions): 10.5281/zenodo.25599222. Version DOI (1.0.1, this version): 10.5281/zenodo.25600322.
 
 ## What this is
 
