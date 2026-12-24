@@ -10,3 +10,5 @@ Version 1.0.0 (2026-12-24): first assembly.
   (internal job label replaced by a plain title).
 - README.md, LICENSE.md, CITATION.cff, .zenodo.json, SHA256SUMS: release files.
 No Lean process was run for this record; the Lean sources are in the archive.
+
+v1.0.0 DOI record (follow-up commit, no change to the paper): version DOI 10.5281/zenodo.25599223, concept DOI 10.5281/zenodo.25599222.

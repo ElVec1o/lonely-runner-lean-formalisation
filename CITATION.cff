@@ -21,3 +21,10 @@ references:
     doi: 10.5281/zenodo.25525017
     repository-code: "https://github.com/ElVec1o/lonely-runner-np-complete"
     notes: "Archive concept DOI; version 1.4.1 is 10.5281/zenodo.25597100; the results described were audited in version 1.4.0, 10.5281/zenodo.25582620."
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25599223
+    description: Version 1.0.0
+  - type: doi
+    value: 10.5281/zenodo.25599222
+    description: Concept DOI (all versions)
