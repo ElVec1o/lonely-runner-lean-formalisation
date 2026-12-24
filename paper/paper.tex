@@ -1,0 +1,411 @@
+\documentclass[11pt]{amsart}
+\usepackage[margin=1.15in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,array}
+\usepackage{xparse}
+\usepackage[hidelinks]{hyperref}
+\emergencystretch=4em
+\raggedbottom
+\hbadness=10000
+\ExplSyntaxOn
+\tl_const:Nx \c__lean_us_tl { \char_generate:nn { `\_ } { 8 } }
+\tl_const:Nx \c__lean_dot_tl { \char_generate:nn { `\. } { 12 } }
+\NewDocumentCommand{\lean}{m}
+ {
+  \texttt{
+   \tl_set:Nn \l_tmpa_tl {#1}
+   \tl_replace_all:NVn \l_tmpa_tl \c__lean_us_tl {\_\allowbreak}
+   \tl_replace_all:NVn \l_tmpa_tl \c__lean_dot_tl {.\allowbreak}
+   \tl_use:N \l_tmpa_tl
+  }
+ }
+\ExplSyntaxOff
+\newcommand{\hl}[2]{\texorpdfstring{\textmd{\lean{#1}}}{#2}}
+\newcommand{\LD}{\ensuremath{\delta}}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\ML}{\operatorname{ML}}
+\newcommand{\R}{\mathbb R}
+\newcommand{\N}{\mathbb N}
+\newcommand{\lang}[1]{\textup{\textsc{#1}}}
+\newcommand{\sz}[1]{\lvert #1\rvert}
+\newcommand{\qual}{relative to \lean{NPtm}, i.e.\ verifiers polynomial-time on Mathlib's multi-stack Turing machines with finite alphabets, for types with a polynomial-time serialisation}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title[Polynomial time and NP in Lean 4, relative to Mathlib's machines]{Polynomial-time soundness, NP membership and NP-hardness for the lonely runner problem in Lean~4, relative to NP on Mathlib's multi-stack Turing machines (finite alphabets)}
+\author{Vico Bonfioli}
+\date{December 2026}
+\thanks{\sloppy Repository \url{https://github.com/ElVec1o/lonely-runner-np-complete}, version 1.4.1 (documentation-only update recording the clean-copy build), version DOI 10.5281/zenodo.25597100; the results described were audited in version 1.4.0 (DOI 10.5281/zenodo.25582620); concept DOI (all versions) 10.5281/zenodo.25525017. Not peer reviewed; no human expert has read this paper.}
+
+\begin{document}
+
+\begin{abstract}
+For a finite set $V$ of positive integers let $\ML(V)=\max_{t\in\R}\min_{v\in V}\lVert tv\rVert$, where $\lVert\cdot\rVert$ is the distance to the nearest integer. The decision problem \lang{Lonely} asks, for speeds and a rational threshold $\delta$ given in binary, whether $\ML(V)\ge\delta$. We describe the part of an archive of Lean~4 files that checks the complexity-theoretic layer of this problem in the proof assistant, with Mathlib as the only library. Polynomial-time maps are written in an explicit function algebra \lean{PT} of 19 constructors. Every function of \lean{PT}, presented as a term of a deep embedding, compiles to a stack machine over binary trees with polynomially many weighted steps, the five arithmetic instructions of that machine being replaced by bit programs with proved weight bounds. The stack machine is simulated by a machine of Mathlib's \lean{Turing.TM2} in at most $11W+1$ steps for a run of weight $W$, so that every function of \lean{PT} is \lean{TM2ComputableInPolyTime} (the machine built has five stacks over a four-letter alphabet). Define \lean{NPtm} as the class of languages with a verifier of this kind and witnesses of polynomially bounded binary length. Then \lang{Lonely} is NP-complete \qual{} (Lean theorem \lean{lonely_np_complete}): membership and hardness are theorems of the kernel, the hardness reduction being the composition $L\to$ TCSP (a Cook--Levin-style tableau of the verifier) $\to$ EXACT-ONE $\to$ SUBSET-SUM $\to$ PARTITION $\to$ \lang{Lonely}. The same holds for every fixed rational $\delta\in(0,1/2)$. The kernel-checked statements depend on no axiom beyond \lean{propext}, \lean{Classical.choice} and \lean{Quot.sound}, for 88 modules and 5{,}215 theorem constants. Formalisations of Cook--Levin exist in other systems and in other Lean libraries; the chain here is relative to Mathlib's \lean{TM2ComputableInPolyTime} and has not been compared with them. We state what is not claimed (among others: single-tape machines, independence of the encoding, strong hardness, the textbook equality of \lean{NPtm} with NP), describe a weakness of a generic NP definition found by an independent AI reader, and its repair. The proofs, code and text were produced by Anthropic's Claude models under the direction of the author; no human expert has read this material.
+\end{abstract}
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+For a finite set $V$ of positive integers write $\ML(V)=\max_{t\in\R}\min_{v\in V}\lVert tv\rVert$; the Lonely Runner Conjecture asserts $\ML(V)\ge 1/(\sz V+1)$. This paper has nothing to say about the conjecture. It concerns the computational problem
+
+\medskip
+\noindent\lang{Lonely}\textbf{.} \emph{Input:} distinct positive integers $v_1,\dots,v_n$ and a rational $\delta=p/q$, all in binary. \emph{Question:} is there a real $t$ with $\lVert tv_i\rVert\ge\delta$ for all $i$?
+\medskip
+
+\noindent An accompanying long paper of the same archive (Paper~A in the archive, \cite{Archive}) shows on paper, citing Karp's theorem \cite{Karp,GJ} for the NP-hardness of \lang{Partition}, that \lang{Lonely} is in NP and that, for every fixed rational $\delta\in(0,1/2)$, it is NP-complete in the textbook sense (this is the claim of Paper~A, not the Lean statement of the present paper); Lean checks the correctness of that reduction at the level of the predicate ``some real $t$ is good for all speeds''. In that paper the words ``polynomial time'' and ``NP'' carry their textbook meaning, through the cited theorem. The present paper describes the Lean development that gives these words a meaning inside the proof assistant, and that proves membership in NP and NP-hardness of \lang{Lonely} without citing a complexity-theoretic theorem for the chain, relative to Mathlib's definitions.
+
+\subsection{Why a function algebra}\label{sec:why}
+%[WHY-MATHLIB]
+Mathlib has a definition of polynomial-time computability on multi-stack Turing machines (\lean{TM2ComputableInPolyTime}, Section~\ref{sec:prelim}) but, in the revision used here, almost no theory for it. A search of the local Mathlib tree recorded in a design report found that its only instance is the identity function, that composition of polynomial-time machines is a \lean{proof_wanted}, and that no class P or NP, no polynomial-time reduction and no Cook--Levin theorem is present. Writing each reduction of the archive directly as a multi-stack machine would need machine composition for each of the 19 constructors below; the report estimated this route at 12{,}000 to 20{,}000 lines (an estimate, not built). The route through Mathlib's \lean{ToPartrec.Code} was rejected on paper: every primitive of that language changes a number by at most one, so adding two $k$-bit numbers takes at least $2^k$ steps of it.
+%[WHY-PT]
+The archive therefore proceeds in two layers. The reductions and verifiers are written in a small function algebra \lean{PT} on binary trees, in which polynomial-time reductions are cheap to write. Then a single generic theorem, \lean{PT.tm2}, says that every function of \lean{PT} is polynomial-time computable on a Mathlib machine. The stand-in \lean{PT} is thereby \emph{sound} for Mathlib's notion; the converse direction is not claimed.
+
+\subsection{Results}\label{sec:results}
+%[HEAD]
+\begin{sloppypar}Throughout, ``Mathlib's polynomial time'' means \lean{Turing.TM2ComputableInPolyTime}, with an existential polynomial (degrees and constants are never stated), and ``\lean{ser}'' is the prefix serialisation of trees over the four letters $\{P,N,b_0,b_1\}$ of Section~\ref{sec:sim}.\end{sloppypar}
+
+\begin{theorem}[soundness of \lean{PT}]\label{thm:A}
+For every $F$ with \lean{PT F} there is a machine in the sense of \lean{TM2ComputableInPolyTime ser ser F} (\lean{PT.tm2}; with a finite alphabet on every stack, \lean{PT.tm2_fin}). By construction (\lean{bsmTM}, \lean{TM2U.ofSteps}), but not recorded in the statement, the machine has five stacks over the four-letter alphabet \lean{Sym}, input and output on stack~0, and time polynomial $11(X+c)^c+1$ with $c$ existential. Consequently every map proved to be in \lean{PTime}, in particular every reduction of the archive, is \lean{TM2ComputableInPolyTime} on the binary encodings $\lean{ser}\circ\lean{enc}$ of its arguments and values (\lean{PTime.tm2}); the machines can be taken with a finite alphabet on every stack (\lean{PTime.tm2_fin}).
+\end{theorem}
+
+\begin{theorem}[membership]\label{thm:B}
+The verifier \lean{checkLonely} is \lean{TM2ComputableInPolyTime} on encoded pairs (instance, witness), and an instance $x$ is in \lang{Lonely} iff some witness $w\in\N\times\N$ with $\lean{psize}\,w\le(\lean{psize}\,x+3)^3$ is accepted (\lean{lonely_np_tm2}). In the class \lean{NPtm} defined in Section~\ref{sec:np}: \lean{lonely_npTm}; for every rational $\delta>0$ the language $\lang{Lonely}_\delta$ of speed sets that are $\delta$-lonely is in \lean{NPtm} (\lean{lonely_delta_npTm}).
+\end{theorem}
+
+\begin{theorem}[completeness]\label{thm:C}
+\lang{Lonely} is NP-complete, in the sense of Lean, \qual. Precisely (\lean{lonely_np_complete}): \lean{NPtm LONELY}, and for every type $\alpha$ with an encoding and the side condition \lean{SerPT}, and every $L\subseteq\alpha$ with \lean{NPtm L}, there is a polynomial-time many-one reduction \lean{PolyRed L LONELY}; the reduction is computed by a \lean{TM2ComputableInPolyTime} machine with finite alphabets on every stack (\lean{lonely_np_complete_tm}). For languages of lists of bits and of naturals no side condition is needed (\lean{lonely_np_complete_bool}, \lean{lonely_np_complete_nat}). For every rational $\delta\in(0,1/2)$ the same holds for $\lang{Lonely}_\delta$ (\lean{lonely\LD_np_complete}).
+\end{theorem}
+
+\noindent The hardness reduction is the composition (Table~\ref{tab:chain}) of a tableau of the verifier into a table-constraint problem TCSP, with the reductions TCSP $\to$ EXACT-ONE $\to$ SUBSET-SUM $\to$ PARTITION $\to$ \lang{Lonely}. Nothing is cited for this chain beyond Mathlib's definitions. Along the way \lang{SubsetSum}, \lang{Partition}, EXACT-ONE and TCSP are shown NP-hard in the same sense (hardness only), and 3-SAT reduces to each of them (3-SAT is a source problem only).
+
+\medskip
+\noindent\textbf{Position.} Formalisations of Cook--Levin exist in Coq, Isabelle/HOL and Lean~4 libraries (Section~\ref{sec:limits}); this paper does not present a Lean Cook--Levin theorem as its contribution. What it records is a specific chain: from a verifier in \lean{NPtm}, through a tableau into TCSP, then EXACT-ONE, SUBSET-SUM and PARTITION, to \lang{Lonely}, with polynomial time meaning Mathlib's \lean{TM2ComputableInPolyTime}, verified by the kernel in the stated form. It has not been compared with the Lean library \cite{Complexitylib} or the other developments, and the paper makes no claim about how it relates to them.
+
+\subsection{What is not claimed}\label{sec:notclaimed}
+%[NOTCLAIMED]
+\begin{itemize}\itemsep0pt
+\item Nothing about single-tape machines: the simulation of multi-stack machines by single-tape machines is not formalised.
+\item Nothing independent of the encoding: instances are binary trees serialised over four letters, numbers in binary.
+\item No strong NP-hardness: \lang{Lonely} has a pseudo-polynomial decider, which is also in Lean (\lean{pseudoDec_spec}, \lean{PTime.pseudoDec}). The hardness is weak.
+\item No converse of Theorem~\ref{thm:A} (not every function polynomial-time in Mathlib's sense is shown to lie in \lean{PT}), and not the textbook equality of \lean{NPtm} with NP.
+\item The generic class \lean{InNP} of the archive is not claimed to mean NP (Section~\ref{sec:innp}).
+\begin{sloppypar}\item \lang{SubsetSum}, \lang{Partition}, EXACT-ONE and TCSP are shown NP-hard, not NP-complete (no membership statement). 3-SAT is a source problem of the chain only: its own NP-hardness, a Cook--Levin theorem for 3-SAT, is not stated in Lean. EXACT-ONE is the variant with multiplicity (Section~\ref{sec:karp}).\end{sloppypar}
+\item The reduction is non-uniform in the machine (Section~\ref{sec:tab}).
+\item No priority of any kind is claimed, and nothing about the conjecture itself.
+\end{itemize}
+
+\subsection{Organisation}
+Section~\ref{sec:prelim} fixes definitions. Sections~\ref{sec:pt}--\ref{sec:sim} prove Theorem~\ref{thm:A} (algebra and cost semantics, stack machine and compiler, simulation). Section~\ref{sec:np} defines \lean{NPtm}, discusses its fidelity and the weakness of the generic \lean{InNP}, and proves Theorem~\ref{thm:B}. Section~\ref{sec:hard} proves Theorem~\ref{thm:C}. Section~\ref{sec:method} describes the method and the checks, Section~\ref{sec:limits} the limits and related work, Section~\ref{sec:ai} the AI assistance and how to reproduce.
+
+\section{Definitions}\label{sec:prelim}
+
+\subsection{The problem}
+%[DEF-LONELY]
+Lean's \lean{Lonely V \LD} means $\exists t\in\R\ \forall v\in V\colon \delta\le \lean{dist1}(tv)$. An instance of \lang{Lonely} is a triple \lean{LInst = List \ensuremath{\mathbb N} \ensuremath{\times} \ensuremath{\mathbb N} \ensuremath{\times} \ensuremath{\mathbb N}} (speeds, $p$, $q$). The language \lean{LONELY} consists of the instances with \lean{WFV} (distinct positive speeds), $q>0$ and \lean{Lonely V (p/q)}; the well-formedness clauses are part of the language. The fixed-threshold language is $\lean{LONELY}_\delta=\{V : \lean{WFV}\ V\wedge\lean{Lonely}\ V\ \delta\}$; it is degenerate outside $(0,1/2)$ (for $\delta>1/2$ it is $\{[\,]\}$, because the empty speed set is vacuously lonely) and hardness is stated only for rational $\delta\in(0,1/2)$.
+%[DEF-PARTITION]
+\lean{PARTITION} is the set of lists $a$ of naturals admitting signs $\sigma_i=\pm1$ with $\sum\sigma_ia_i=0$ (zero entries are allowed).
+
+\subsection{Trees, encodings, \hl{PTime}{PTime}}
+%[DEF-D]
+All data are encoded as binary trees \lean{D}: a leaf \lean{n a} carrying a natural number, or a pair \lean{p x y}. The size is $\lean{size}(\lean{n}\,a)=\lean{Nat.size}\,a+1$ and $\lean{size}(\lean{p}\,x\,y)=\lean{size}\,x+\lean{size}\,y+1$. A class \lean{Enc} of injective encodings into \lean{D} has instances for \lean{\ensuremath{\mathbb N}} (a leaf), \lean{Bool} (leaf $0$ or $1$), \lean{Unit}, products (a pair) and lists (right-nested pairs ending in the leaf $0$). Put $\lean{psize}\,a=\lean{size}(\lean{enc}\,a)$.
+%[DEF-PTIME]
+\begin{definition}
+$\lean{PTime}\ f$ means: there is $F$ with \lean{PT F} and $F(\lean{enc}\,a)=\lean{enc}(f\,a)$ for all $a$. $\lean{PolyRed}\ A\ B$ means: there is $f$ with \lean{PTime f} and $a\in A\iff f\,a\in B$ for all $a$.
+\end{definition}
+\noindent \lean{PTime} is a predicate on mathematical functions: $f$ itself may be noncomputable, only the realiser $F$ is syntax. Every statement below is relative to these encodings.
+
+\subsection{Mathlib's notion of polynomial time}
+%[DEF-MATHLIB]
+Mathlib's \lean{Turing.FinTM2} is a multi-stack machine with a finite set $K$ of stacks, an input stack $k_0$ and an output stack $k_1$, stack alphabets $\Gamma_k$, finitely many labels $\Lambda$ with a main label, finitely many local states $\sigma$ with an initial state, and for every label a statement built from \lean{push}, \lean{peek}, \lean{pop}, \lean{load}, \lean{branch}, \lean{goto} and \lean{halt}; one \lean{TM2.step} runs the statement of one label. Only $K$, $\Lambda$, $\sigma$ and $\Gamma_{k_0}$ are required to be finite. The halting convention is that of \lean{haltList}: label \lean{none}, the local state equal to the initial state, the output stack holding exactly the output, every other stack empty. A structure \lean{TM2ComputableInPolyTime ea eb f} consists of such a machine, alphabet equivalences and a polynomial \lean{time : Polynomial \ensuremath{\mathbb N}} together with a proof that for every $a$ the machine, started on \lean{ea a}, reaches \lean{haltList (eb (f a))} in at most \lean{time.eval (ea a).length} steps. The machines built here have the four-letter alphabet \lean{Sym} on every stack, so the finiteness caveat does not apply to them. Mathlib's definition is taken as the meaning of polynomial time.
+
+\section{The function algebra and its cost semantics}\label{sec:pt}
+
+%[PT-DEF]
+\lean{PT} is an inductive predicate on functions \lean{D \ensuremath{\to} D} with 19 constructors: \lean{id}, \lean{const d}, \lean{fst}, \lean{snd}, \lean{pair}, \lean{comp}; arithmetic on leaves \lean{add}, truncated \lean{sub}, \lean{mul}, \lean{div} (natural division, $x/0=0$) and \lean{sz} (the size); \lean{isPair}, \lean{cond}; the list primitives \lean{mapP}, \lean{sumL}, \lean{prodL}, \lean{joinL}, \lean{enumL}; and one loop \lean{iter c}. The loop is clocked: \lean{iterC c g h cnt x} runs at most $\min(\lean{cnt}\,x,B)$ rounds with $B=(\sz x+c)^c$, $c$ a syntactic constant, and every state is clipped to size $B$. There is no exponentiation constructor. The clip is needed for soundness: iterating $x\mapsto x\cdot x$ $n$ times produces numbers of $2^n$ bits, so without the clip the algebra would not be sound; with every state clipped to size $B$ and at most $B$ rounds, the output-size and step bounds go through by induction on the constructors. The metatheorem \lean{PT.size_le} states that every \lean{PT} function has polynomially bounded output size. The clock is a convenience of the definition; the typed lemma \lean{PTime.iterate} removes it under a polynomial bound.
+
+\subsection{A cost semantics}\label{sec:cost}
+%[COST]
+Module \lean{CxCost} gives the same 19 constructors as an inductive type \lean{Code} of terms, an evaluation \lean{Code.eval}, and $\lean{PT_iff_code}$: a function is in \lean{PT} exactly when it is the evaluation of a term (\lean{Code.pt}, \lean{PT.exists_code}). A function \lean{Code.cost} charges generous bit costs: linear (in $\sz x+1$) for \lean{fst}, \lean{snd}, \lean{isPair}, \lean{add}, \lean{sub}; quadratic for \lean{mul}, \lean{div}, \lean{sz} and the four list primitives; additive for \lean{pair}, \lean{comp}, \lean{cond}; summed over the rounds for \lean{mapP} and \lean{iter}. \lean{Code.cost_poly} proves $\lean{cost}\le(\sz x+c)^c$ for every term, and \lean{PTime.cost} that a \lean{PTime} function has a realiser term of polynomial cost on encodings.
+
+\begin{remark}
+This layer is a definition of a cost, not a machine: the table is a choice, and a different table would give a different, still polynomial, statement. After Section~\ref{sec:sim} it is not on the critical path of Theorem~\ref{thm:A}: the time bound there comes from the weight of the stack machine of Section~\ref{sec:bsm}, which is turned into steps of a Mathlib machine by a kernel proof. Only \lean{PT.exists_code} and \lean{Code.eval} of this layer are used.
+\end{remark}
+
+\section{The stack machine BSM and the compiler}\label{sec:bsm}
+
+\subsection{The machine}
+%[BSM-DEF]
+A configuration of \lean{BSM} is a program counter and a stack of trees. The instructions (type \lean{Instr}) are nine data instructions \lean{zero}, \lean{bit b}, \lean{unbit}, \lean{pair}, \lean{unpair}, \lean{case lz l0 l1 lp} (four-way branch on the top tree: leaf zero, even leaf, odd leaf, pair), \lean{dup k}, \lean{roll k}, \lean{drop}; the control instructions \lean{jmp} and \lean{halt}; and, in the initial layer, five arithmetic instructions \lean{add}, \lean{sub}, \lean{mul}, \lean{div}, \lean{sz}. Jump offsets are relative, so programs are position independent. Every step has a weight (\lean{Instr.eff}): the light instructions \lean{zero}, \lean{bit}, \lean{unbit}, \lean{pair}, \lean{unpair}, \lean{case} and \lean{jmp} have weight 1 (\lean{light_w}; the sources count eight light instructions, counting \lean{bit true} and \lean{bit false} separately); \lean{dup k} and \lean{roll k} are charged $\lean{topw}=1+{}$the sizes of the top $k+1$ trees; \lean{drop} is charged one plus the size of the top tree; \lean{add} and \lean{sub} are charged $s+1$ and \lean{mul}, \lean{div}, \lean{sz} are charged $(s+1)^2$, where $s$ is the size of the argument tree. \lean{Reach} is weighted reachability (weights add), \lean{Block} runs a program to its end, and \lean{RunsW P S T w} means a run from counter $0$ to a \lean{halt} with total weight $w$ (the final \lean{halt} is not weighed). The frame lemmas \lean{Reach.frame} and \lean{Block.frame}, and \lean{Reach.embed} and \lean{Block.append}, make runs compositional: a run on $S$ is a run on $S\mathbin{+\!\!+} r$ with the same weight.
+
+\subsection{The compiler}
+%[COMPILE]
+Every term of \lean{Code} compiles to a program: \lean{pair}, \lean{comp} and \lean{cond} become straight-line code (\lean{BS.comp}, \lean{BS.pair}, \lean{BS.cond}), the list primitives and the loop become loops with accumulators (\lean{bs_sumL}, \lean{bs_prodL}, \lean{bs_mapP}, \lean{bs_joinL}, \lean{bs_enumL}, \lean{bs_clock}, \lean{bs_clip}, \lean{bs_iter}). The statement, for all terms at once, is \lean{compile_spec_all}: there is $c$ such that for every tree $x$ and every stack tail $r$ the program \lean{compile' e}, run on $x{::}r$, halts with \lean{e.eval x :: r} and total weight at most $(\sz x+c)^c$. Hence \lean{PT_compile}: every function of \lean{PT} is computed by a \lean{BSM} program in polynomially many weighted steps. The independence of $r$ is the frame property: no compiled program touches the stack below its argument.
+
+\subsection{Bit programs for the arithmetic instructions}\label{sec:bits}
+%[BITPROGS]
+To reach a machine whose instructions only move data, the five arithmetic instructions are replaced by programs over the data instructions. Writing $s$ for the size of the argument tree, each program has a proved specification and a proved weight bound:
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}\toprule
+program & computes & weight bound\\\midrule
+\lean{addProg} & $a+b$ & $120(s+1)^2$\\
+\lean{subProg} & $a-b$ (truncated) & $120(s+1)^2$\\
+\lean{mulProg} & $ab$ & $3000(s+1)^3$\\
+\lean{szProg} & $\sz x$ & $8000(s+1)^3$\\
+\lean{divProg} & $\lfloor a/b\rfloor$ ($0$ if $b=0$) & $75000(s+1)^3$\\\bottomrule
+\end{tabular}
+\end{center}
+(\lean{addProg_spec}, \lean{subProg_spec}, \lean{mulProg_spec}, \lean{szProg_spec}, \lean{divProg_spec}; the two components of $x$ are read as naturals $a,b$ via \lean{toNat}.) The adder is a ripple-carry loop (\lean{adder_loop}) working on bit-reversed numbers (\lean{brevProg_spec}); multiplication is shift-and-add with \lean{addProg} inside the loop; \lean{sz} traverses a tree with a work list kept as one tree on the stack; division is long division after reversing the bits (\lean{divAll_correct}). For a primitive of weight $w$ the \emph{replacement lemmas} give a run of the program of weight at most $120w^2$ (\lean{add_replace}, \lean{sub_replace}), $3000w^2$ (\lean{mul_replace}), $8000w^2$ (\lean{sz_replace}) and $75000w^2$ (\lean{div_replace}); all five hold with the common constant $75000$ and exponent $2$ (\lean{R0_good}). A generic expansion \lean{Rep.ex P}, which replaces each primitive by its block and rewrites every relative jump offset, comes with \lean{Rep.sim_runsW}: a weighted run of any program is matched by a run of the expanded program, with weight at most $Cw^K$, and \lean{Rep.noArith_ex}: the expanded program contains none of the five instructions. Composing with \lean{compile_spec_all} gives \lean{compile_spec_noprim_full}: for every term the program \lean{compile'''} contains no weighted arithmetic instruction (\lean{compile'''_noArith}, \lean{compile'''_no_prim}) and runs within $(\sz x+c)^c$ weighted steps, whence \lean{PT_compile_noprim}.
+
+\section{Simulation on Mathlib's multi-stack machines}\label{sec:sim}
+
+\subsection{Serialisation and the pilot}
+%[SER]
+Let \lean{Sym} $=\{P,N,b_0,b_1\}$. A tree is written in prefix order, with the least significant bit leading in a leaf:
+\[
+\lean{ser}(\lean{n}\,a)=\lean{bits}(a)\,N,\qquad \lean{ser}(\lean{p}\,x\,y)=P\,\lean{ser}(x)\,\lean{ser}(y),
+\]
+where \lean{bits} maps the binary digits of $a$ to $b_0,b_1$. Its length is exactly the size: $\sz{\lean{ser}\,v}=\lean{size}\,v$ (\lean{ser_length}), so the encoding caveat disappears at the level of trees. On a stack, \lean{pair} is a push of $P$ and \lean{unpair} a pop; $n\mapsto 2n+b$ is a push and $n\mapsto(n\bmod2,\lfloor n/2\rfloor)$ is a pop, except at the leaf $0$, where a peek at $N$ makes \lean{bit false} and \lean{unbit} do nothing. A stack of trees $S$ is the symbol stack \lean{serL S}, with the top tree leading. A pilot (\lean{TM2P}, \lean{TM2Pb}) moves one serialised tree from one stack to another, order preserved, with two scratch stacks and a unary counter of pending subtrees: exactly $3\sz{\lean{ser}\,v}+3$ steps (\lean{move_steps}), packaged as \lean{TM2ComputableInPolyTime} with time $3X+3$ (\lean{pilotComputable}); its two loops are counted exactly (\lean{back_loop}: $\sz c+1$ steps for a scratch stack $c$; \lean{read_loop}: two steps per symbol plus a final test).
+
+\subsection{Counted fragments}
+%[FRAG]
+A \emph{fragment} is a label graph over Mathlib's statements whose body is parametrised by an embedding of its labels into a larger machine and by an exit label (\lean{Frag}, \lean{Inst}). \lean{Reach f k \ensuremath{\sigma} S \ensuremath{\sigma}' S'} says that in every machine containing $f$, exactly $k$ steps lead from the entry to the exit, with the stated stacks. Sequencing adds the counts with no glue steps (\lean{Reach.seq}). The generic fragments, over a stack alphabet \lean{Sym} and local state \lean{Option Sym}, are listed in Table~\ref{tab:counts}. Both loops are proved once for a list of pending values, so reading $k$ values in one pass needs no further loop proof. The data instructions \lean{roll k}, \lean{dup k} and \lean{drop} are three instances of one schema \lean{dataFrag}: one step pushes $k$ copies of $P$ on a counter stack, a loop reads the top $k$ values onto scratch stacks, one more read takes the $(k{+}1)$st value, and three unloads restore the stacks in the right order (\lean{rollFrag}, \lean{dupkFrag}, \lean{dropkFrag}; five stacks, stack~0 holds the serialised BSM stack, stacks 1--3 are scratch, stack 4 is the counter). With $S=A\mathbin{+\!\!+}v{::}t$ and $\sz A=k$, the counts are exact and each is at most $11$ times the weight of the instruction (\lean{roll_eff}, \lean{dupk_eff}, \lean{drop_eff}).
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}L{5.0cm}L{4.6cm}L{3.9cm}@{}}\toprule
+fragment & exact number of TM2 steps & theorem\\\midrule
+\lean{readFrag} (one value onto stacks) & $2\sz{\lean{ser}\,v}+2$ & \lean{read_reach}\\
+\lean{unloadFrag} (empty a stack $C$) & $\sz C+1$ & \lean{unload_reach}\\
+\lean{moveFrag}, \lean{dropFrag} & $3\sz{\lean{ser}\,v}+3$ & \lean{move_reach}, \lean{drop_reach}\\
+\lean{dupFrag} & $4\sz{\lean{ser}\,v}+4$ & \lean{dup_reach}\\
+\lean{roll k} & $3\sz{\lean{serL}\,A}+3\sz{\lean{ser}\,v}+7$ & \lean{roll_reach}\\
+\lean{dup k} & $3\sz{\lean{serL}\,A}+4\sz{\lean{ser}\,v}+7$ & \lean{dupk_reach}\\
+\lean{drop} (data schema) & $2\sz{\lean{ser}\,v}+7$ & \lean{drop_reach'}\\
+light instruction, \lean{halt} & $1$ & \lean{light_step}, \lean{halt_step}\\\bottomrule
+\end{tabular}
+\caption{Exact step counts of the routines (Mathlib's \lean{TM2.step} semantics). The generic fragments of the upper block are in \lean{TM2Q}, \lean{TM2Qb}; the schema instances in \lean{TM2R}; the one-step instructions in \lean{TM2S}.}\label{tab:counts}
+\end{table}
+
+\subsection{The pc-indexed machine and the simulation}
+%[TMOF]
+The light instructions are installed as one statement each (eight statements, counting \lean{bit true} and \lean{bit false} separately): a push, a pop, a peek with a branch, or a goto, followed by \lean{load none}, so the local state is \lean{none} at every instruction boundary (\lean{light_step}; the four-way \lean{case} peeks at the head symbol, \lean{ser_head_case}); each has weight $1$ (\lean{light_w}); \lean{halt} is a further one-step statement (\lean{halt_step}) and is not weighed. For a program $P$ the machine \lean{tmOf P} has the labels \lean{Lam P = Option (Fin P.length \ensuremath{\times} U)}, where \lean{U} is one fixed finite sum type of the labels of the data fragments (a uniform label type, no dependent types over instructions), \lean{lab P pc} is the entry label of instruction \lean{pc}, and jump targets are \lean{lab P (pc + o)}. The data instructions install the \lean{dataFrag} instances with exit \lean{lab P (pc+1)}; weighted arithmetic instructions and out-of-range labels receive a junk statement \lean{halt} and are unreachable for programs without arithmetic. The simulation theorems are \lean{sim_step} (one BSM step of weight $w$ in at most $11w$ TM2 steps), \lean{sim_reach} (a run of weight $W$ in at most $11W$ steps, by induction on \lean{Reach}) and
+\begin{quote}
+\lean{sim_runsW}: if \lean{RunsW P S T W} and \lean{P} has no weighted arithmetic instruction, then for some $n\le 11W+1$ the machine \lean{tmOf P} goes in exactly $n$ steps from the entry label with \lean{serL S} on stack~0 to the halting label with \lean{serL T} on stack~0, all other stacks empty,
+\end{quote}
+the $+1$ being the \lean{halt} step.
+
+\subsection{Packaging}
+%[PACK]
+\begin{sloppypar}The statement of \lean{PT.tm2} only asserts the existence of a \lean{TM2ComputableInPolyTime} structure; the following facts are properties of the machine built in its proof, not recorded in any theorem statement. The bundled machine \lean{bsmTM P} has $K=\lean{Fin 5}$, $k_0=k_1=0$ (Mathlib's \lean{FinTM2} has no distinctness field, and Mathlib's own identity machine also uses one stack for input and output), $\Gamma_k=\lean{Sym}$ for every $k$, $\Lambda=\lean{Lam P}$, $\sigma=\lean{Option Sym}$, initial state \lean{none}; \lean{initList_eq} and \lean{haltList_eq} identify Mathlib's initial and halting configurations with the canonical configuration \lean{cfgS X} ($X$ on stack 0, all other stacks empty). The proof of \lean{PT.tm2} takes a term $e$ with \lean{e.eval = F} (\lean{PT.exists_code}), the bound $W\le(\sz x+c)^c$ of \lean{compile_spec_noprim} with $r=[\,]$, and \lean{sim_runsW}: with $\sz{\lean{ser}\,x}=\sz x$ the step count is at most $11(\sz x+c)^c+1$, which is the polynomial $11(X+c)^c+1$ evaluated at $X=\sz{\lean{ser}\,x}$. \lean{PTime.tm2} transports the same machine along $\lean{ser}\circ\lean{enc}$, and \lean{PT.tm2_fin}, \lean{PTime.tm2_fin} (module \lean{CLDefs}) record in their statements only that every stack alphabet is finite. This proves Theorem~\ref{thm:A}. The generic \lean{InNP.tm2} of \lean{TM2U} is discussed in Section~\ref{sec:innp}.\end{sloppypar}
+
+\section{NP: the class \hl{NPtm}{NPtm}}\label{sec:np}
+
+\subsection{Definition}
+%[NPTM-DEF]
+\begin{definition}[\lean{NPtm}]
+A language $L\subseteq\alpha$ (with \lean{Enc \ensuremath{\alpha}}) is in \lean{NPtm} if there are a function $R\colon\alpha\times\N\to\lean{Bool}$, a structure $T\colon\lean{TM2ComputableInPolyTime}\ (\lean{ser}\circ\lean{enc})\ (\lean{ser}\circ\lean{enc})\ R$ whose stack alphabets are all finite, and $c\in\N$ such that for all $a$:
+\[ a\in L\iff \exists w\in\N\colon\ \lean{Nat.size}\,w\le(\lean{psize}\,a+c)^c\ \wedge\ R(a,w)=\lean{true}. \]
+\end{definition}
+\noindent The input of the machine is $\lean{ser}(\lean{enc}(a,w))=P\,\lean{ser}(\lean{enc}\,a)\,\lean{bits}(w)\,N$; the admissible witnesses are exactly the numbers $w<2^B$, $B=(\lean{psize}\,a+c)^c$ (\lean{size_le_iff_lt}), the nonzero ones correspond to the binary strings of length below $B$ by prepending a leading $1$. \lean{NPtm.of_ptime} builds a member of \lean{NPtm} from a \lean{PTime} verifier with a polynomial witness bound.
+
+\subsection{Fidelity of \hl{NPtm}{NPtm}}\label{sec:fidelity}
+%[FIDELITY]
+A fresh AI reader examined the definition before the tableau was built on it, at the level of statements (Section~\ref{sec:readers}). Its arguments, which we state here on their own and which are not Lean theorems, were the following. The polynomial \lean{time} is a field of $T$, and $T$ and $c$ are fixed before the quantifier on $a$, so the machine cannot depend on the input. The function $R$ may be noncomputable in Lean, but $T$ computes it on every encoded pair; inputs outside the image of the encoding are unconstrained, which does not enlarge the class for the standard instance types, whose image is recognisable in polynomial time. The statements of a machine are finite tables over finite domains (the local state and the finite stack alphabets), so no oracle can be hidden in them; indeed, even without the finiteness conjunct an infinite stack alphabet could not be exploited, since a pushed value is the value of a function on the finite state set, and the conjunct is a convenience for the tableau. The time bound is in the length of the whole encoded pair, while the witness bound is in the instance size; the two are polynomially equivalent on admissible witnesses, and the textbook definition has the same shape. The halting condition (output exactly \lean{[b1, N]} or \lean{[N]}, all other stacks empty, state reset) is stricter than textbook acceptance. The encodings are not unary: a number $a$ takes $\lean{Nat.size}\,a+1$ symbols; pairs and lists add one symbol each; only \lean{List Unit} is unary, which is standard for that type and is used only by the pseudo-polynomial decider. The notion is relative to \lean{Enc}: an \lean{Enc} may be any injective map into \lean{D}, and a padded or satisfiability-tagged encoding would trivialise a problem. The conclusion \lean{PolyRed L LONELY} reads the same encoding as the hypothesis, and the target has the fixed binary encoding, so no such trick helps the headline; but every statement must be worded as relative to the encodings.
+
+\subsection{What a reader must trust for the headline}\label{sec:trust}
+%[TRUST]
+To read \lean{lonely_np_complete_tm} one must check only Mathlib's \lean{FinTM2} and \lean{TM2ComputableInPolyTime}, the serialisation \lean{ser}, the encodings \lean{Enc} with \lean{size} and \lean{psize}, the definitions \lean{PTime} and \lean{PolyRed}, \lean{NPtm}, and \lean{LONELY} with \lean{Lonely}, \lean{dist1} and \lean{WFV}. The class \lean{SerPT} occurs only as a hypothesis. \lean{PT}, \lean{BSM}, the cost layer and all intermediate statements are connected by the kernel and need no fidelity check for the meaning of this statement (they matter for \lean{PTime}, whose realisers are \lean{PT} terms).
+
+
+\subsection{The side condition \hl{SerPT}{SerPT}}
+%[SERPT]
+The tableau must write the symbols of the instance into the constraints of its initial configuration, so the reduction has to compute the serialisation. The class \lean{SerPT \ensuremath{\alpha}} says that $\lean{serCodes}\,a=\lean{map symCode}(\lean{ser}(\lean{enc}\,a))$, the serialisation as a list of naturals ($P,N,b_0,b_1\mapsto0,1,2,3$), is \lean{PTime}. Instances are proved for \lean{Unit}, \lean{Bool}, \lean{\ensuremath{\mathbb N}}, products and lists, which cover \lean{LInst}, lists of naturals and the textbook case of binary strings (\lean{List Bool}). The reader remarked that \lean{SerPT} holds semantically for every encoding (the serialisation of trees is plainly polynomial-time), so it is a provable side condition and not a restriction to tree-like encodings; the proof for an arbitrary \lean{Enc} is not formalised.
+
+\subsection{The generic \hl{InNP}{InNP}, a defect found by a reader, and its repair}\label{sec:innp}
+%[INNP]
+The archive contains, since version~1.2.0, a class \lean{InNP} (module \lean{CxNP}): there are a witness type $\omega$ with an arbitrary injective encoding, a \lean{PTime} verifier on $\alpha\times\omega$, and a polynomial bound on \lean{psize} of the witness. An independent AI reading pass over the simulation modules (Section~\ref{sec:readers}) pointed out that this class does not express NP, being larger: \emph{by an argument not compiled in Lean}, every set $L\subseteq\N$ satisfies it. Take $\omega=\{n: n\in L\}$ with the leaf encoding and $R(a,w)=(a=w.\mathrm{val})$; the witness bound is $\lean{psize}\,w=\lean{psize}\,a$, and $a\in L\iff\exists w\,R(a,w)$. The set of legal witness codes is the image of an arbitrary injective map and need not be decidable. The theorem \lean{InNP.tm2}, which transports the verifier to a Mathlib machine, is a faithful transport of this class and inherits the weakness. The concrete result \lean{lonely_inNP} is unaffected, because its witness type is $\N\times\N$ with the standard encoding, but it does not show this to a reader.
+
+The archive keeps \lean{InNP}, \lean{InNP.tm2} and \lean{lonely_inNP}, and does not cite them for any claim of NP membership. The repairs are:
+\begin{itemize}\itemsep0pt
+\item \lean{lonely_np_tm2} (\lean{TM2V}, added in version~1.3.0, the minimal fix proposed in that pass): the explicit statement of Theorem~\ref{thm:B}, with witness type $\N\times\N$ and bound $(\lean{psize}\,x+3)^3$.
+\item The class \lean{InNPD} (\lean{TM2W}, version~1.4.0): a \lean{PTime} verifier on $\alpha\times\lean{D}$ with \emph{every} binary tree a legal witness of size at most $(\lean{psize}\,a+c)^c$. It satisfies \lean{InNPD.toInNP}, \lean{InNPD.tm2} (the verifier is \lean{TM2ComputableInPolyTime}) and is closed under \lean{PolyRed} (\lean{InNPD.of_red}: the pulled-back verifier also checks the witness bound of the target, without which the backward direction would accept witnesses that are too large); \lean{lonely_inNPD} holds with $c=3$, the witness tree being read as the pair of its components. \lean{InNPD.tm2} does not record that the work-stack alphabets are finite, so the machine form of NP is quoted from \lean{NPtm}.
+\item The class \lean{NPtm} of this section, with number witnesses and finite alphabets.
+\end{itemize}
+The relation between \lean{InNPD} and \lean{NPtm} is not formalised: the lemma \lean{InNPD L \ensuremath{\to} NPtm L} (tree witnesses to number witnesses by a parser in \lean{PT}) was planned and skipped, and the converse is not claimed.
+
+\subsection{Membership of \lang{Lonely}}
+%[MEMBER]
+The verifier \lean{checkLonely} (\lean{CxNP}) takes an instance and a witness $(v,s)$, a speed and a natural $s<v$ for the candidate time $(s+\delta)/v$ (\lean{lonely_endpoint}, \lean{lonely_iff_verify}); \lean{checkLonely_sound} and \lean{checkLonely_complete} give a witness of encoding size at most $2\,\lean{psize}\,x+3$. Theorem~\ref{thm:B}, the part on the verifier, is \lean{PTime.tm2} applied to \lean{PTime.checkLonely}. For \lean{NPtm} the pair has to be packed into a single number: the witness is $w=s\cdot2^K+v$ with $K=2\,\lean{psize}\,x$ and the verifier \lean{verR} decodes $(w\bmod2^K,\lfloor w/2^K\rfloor)$ (\lean{pack_unpack}); then $\lean{Nat.size}\,w\le\lean{Nat.size}\,s+K\le4\,\lean{psize}\,x$ (\lean{size_pack}, \lean{verR_complete}). Soundness accepts \emph{any} $w$, because \lean{checkLonely_sound} holds for every candidate pair, so junk witnesses cannot create false positives. \lean{ptime_verR} needs $2^{2\,\lean{psize}\,x}$ as a \lean{PT} value of polynomial size, which \lean{PTime.nat_pow_bdd} supplies. More generally \lean{npTm_pullback}: the pullback of \lean{LONELY} along a \lean{PTime} map is in \lean{NPtm}; this gives \lean{lonely_npTm} and, with the map $V\mapsto(V,\lean{num}\,\delta,\lean{den}\,\delta)$, \lean{lonely_delta_npTm} for every rational $\delta>0$. Lean also contains the pseudo-polynomial decider: \lean{pseudoDec_spec} says that, given the maximal speed in unary, it decides \lean{LONELY}; this is the formal content of ``weak'' hardness.
+
+\section{The hardness chain}\label{sec:hard}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}L{2.5cm}L{3.9cm}L{2.5cm}l@{}}\toprule
+step & statement & file & lines\\\midrule
+tableau & \lean{npTm_le_tcsp}: \lean{NPtm L \ensuremath{\to} PolyRed L TCSP} & \lean{CLDefs} to \lean{NPComplete} (ten modules) & 2562\\
+TCSP $\to$ EXACT-ONE & \lean{tcsp_polyRed_exact1} & \lean{KarpCSP} & 653\\
+EXACT-ONE $\to$ SUBSET-SUM & \lean{exact1_polyRed_subsetSum} & \lean{KarpX1} & 275\\
+SUBSET-SUM $\to$ PARTITION & \lean{subsetSum_polyRed_partition} & \lean{KarpSS} & 163\\
+PARTITION $\to$ \lang{Lonely} & \lean{partition_polyRed_LONELY} & \lean{CxRed} (with \lean{LonelyNP}, \lean{LonelyNPSharp}) & 713 (+2149, 1713)\\
+3-SAT $\to$ TCSP & \lean{sat3_polyRed_tcsp} (source only) & \lean{KarpCSP} & --\\\bottomrule
+\end{tabular}
+\caption{The chain. Line counts are those of the archive (\texttt{wc -l}); the top row counts the ten modules from \lean{CLDefs} to \lean{NPComplete}, including the computational test \lean{CLInst2}.}\label{tab:chain}
+\end{table}
+
+\subsection{Locality of a Mathlib TM2 step}\label{sec:loc}
+%[LOCAL]
+The tableau indexes the cells of every stack \emph{from the top}: cell $i$ of stack $k$ is the $i$th element from the top, or absent. Then there is no head, no frame condition and no blank padding. The module \lean{CLStep}, for an arbitrary index type $K$ and dependent alphabets $\Gamma\colon K\to\mathrm{Type}$ (no \lean{FinTM2} is needed), defines the depth of a statement (\lean{Stmt.depth}: the maximal number of push, peek and pop nodes on a path; \lean{depthOf M}: the maximum over the labels) and proves
+\begin{quote}
+\lean{stepAux_local}: if $q.\mathrm{depth}\le|A_k|$ or $R_k=[\,]$ for every stack $k$, then \lean{stepAux q v (A ++ R)} equals the result on $A$ with $R$ appended to every stack, and every stack grows by at most $q.\mathrm{depth}$.
+\end{quote}
+This is a case induction on the seven statement constructors. With $A_k$ the top $d$ cells and $R_k$ the rest the hypothesis holds for every configuration, empty and short stacks included. Consequences: one step reads and rewrites only the top $d$ cells of every stack, shifts the rest by an amount fixed by the \emph{local view} (label, local state, top $d$ cells; \lean{stepT_eq}), and grows every stack by at most $d$ (\lean{height_step}); the cell-by-cell form is \lean{cell_step}, and \lean{stepT_halt}, \lean{stepT_iter_halt} say that a halting configuration is fixed, so a run in at most $m$ steps gives $(\lean{stepT M})^{T}(\lean{init})=\lean{halt}$ for every $T\ge m$.
+
+\subsection{The tableau instance}\label{sec:tab}
+%[TABINST]
+A table-constraint instance (\lean{TInst}) is a list of constraints, each a scope (a list of variable indices) and a table (a list of allowed tuples); \lean{TCSP} is the set of instances for which some $f\colon\N\to\N$ maps every scope into its table. For a verifier machine $A$ (input and output alphabets equivalent to \lean{Sym}, all stack alphabets finite), the instance \lean{tabInst C ac B m} describes the run of $A$ for $m$ steps on the input stack $P\,\mathit{ac}\,(\text{witness region})$, where \lean{ac} $=\lean{serCodes}\,a$ and the witness region has $B+1$ cells. Its variables are the cells (time, stack, position), one \emph{view} variable per time step, and one blank variable, numbered by \lean{Nat.pair} with a tag modulo $3$ (\lean{cvar_inj} and the related injectivity lemmas); cells at index $\ge H=\sz{\mathit{ac}}+B+2+md$ are the single blank variable. There are ten constraint families:
+\begin{itemize}\itemsep0pt
+\item (F1, F2) the blank variable is $0$; the initial view has label \lean{main} and the initial local state;
+\item (F3) the input stack holds $P\,\mathit{ac}$ at time $0$;
+\item (F4) the witness region reads $\text{bits}^*\,N\,\text{blank}^*$ within $B+1$ cells, by adjacent-pair tables that allow $b_1N$ but not $b_0N$, so the witnesses are exactly the numerals $w$ with $\lean{Nat.size}\,w\le B$;
+\item (F5) every other cell is blank at time $0$;
+\item (F6) the view at time $t$ agrees with the top $d$ cells of every stack;
+\item (F7) the label and state of the view at time $t+1$ are those produced from the view at time $t$ (table \lean{ctlTab});
+\item (F8) the updated cell $(t+1,k,i')$ is computed from the view and the $2d+1$ old cells starting at $i'-d$ (table \lean{stepTab}, defined semantically from \lean{stepAux});
+\item (F9, F10) at time $m$ the label is \lean{none}, the state is initial, the output stack holds \lean{[b1, N]} and every other stack is empty, which is Mathlib's \lean{haltList}.
+\end{itemize}
+The finite codes (stacks, views, cell values) live in a data structure \lean{Codes}, with the predicate \lean{Codes.Good} and noncomputable instances \lean{Codes.ofFinite} from finiteness (\lean{Codes.ofFinite_good}); every tuple of every table has the length of its scope (\lean{tabInst_wf}). The module \lean{CLInst2} is a computation, not a theorem: for a small two-stack machine, eight steps, input stack \lean{[P,b1,N,b1,N]} and $B=1$, the instance has $268$ constraints; the assignment read off the real run violates $0$ of them and three controls (altering one stack cell, one witness cell or one view) each violate at least one constraint (\texttt{\#guard}); the figures $268$ and ``two violations per control'' are \texttt{\#eval} output recorded in a report of the Lean run, not checked by a \texttt{\#guard}.
+
+\subsection{Soundness, completeness, polynomial time}\label{sec:sc}
+%[SOUND]
+\emph{Soundness} (\lean{clSound}). For a verifier $R$ computed by $T$ and good codes: if \lean{tabInst C (serCodes a) B m} is satisfiable, then some $w$ with $\lean{Nat.size}\,w\le B$ has $R(a,w)=\lean{true}$; no time hypothesis is needed. The witness region decodes to a numeral (\lean{witRegion_decode}); each constraint family yields its semantic fact for a satisfying assignment; the assignment at time $t$ is the coded configuration $(\lean{stepT})^{t}$ of the initial one (\lean{step_inv}, \lean{iter_inv}); the time-$0$ layer is the initial configuration of $T$ on $(a,w)$ for the decoded $w$ (\lean{init_inv}); the time-$m$ layer is the halting configuration with output $b_1N$ (\lean{final_cfg}); and \lean{outputsFun} of $T$ closes the proof.
+
+%[COMPLETE]
+\emph{Completeness} (\lean{clComplete}). If some $w$ with $\lean{Nat.size}\,w\le B$ has $R(a,w)=\lean{true}$ and $m$ is at least the running time on every admissible input, the instance is satisfiable. The assignment (\lean{fAss}) is read off the real run (cell variables are the codes of cells, view variables the codes of views, all others $0$); the step, control, view and final families hold for every initial configuration satisfying the bundled hypotheses \lean{RunOK}; \lean{famInput_ok}, \lean{famWit_ok}, \lean{famBlank_ok} treat the input, witness and blank families, and \lean{sat_of_fams} assembles them.
+
+%[PTIME-GEN]
+\emph{The generator is polynomial time.} \lean{ptime_tabInst} holds for \emph{any} codes (no goodness needed) and \lean{PTime} data $\mathit{ac}$, $B$, $m$ with $B$, $m$ polynomially bounded: the tables enter the \lean{PT} term as constants, and the families are nested \lean{map}, \lean{flatMap} and \lean{range} over $m$, $H$, $d$ and $2d+1$. For a type with \lean{SerPT} the map $a\mapsto\lean{instOf}\ T\ C\ c\ a=\lean{tabInst}\ C\ (\lean{serCodes}\,a)\ B_a\ m_a$ with $B_a=(\lean{psize}\,a+c)^c$ and $m_a=\lean{T.time.eval}(2+\sz{\lean{serCodes}\,a}+B_a)$ is \lean{PTime} (\lean{ptime_instOf}); the time bound is monotone in the length (\lean{time_le_inst}), and
+\begin{equation}\label{eq:inst}
+\lean{inst_iff_fin:}\quad a\in L\iff\lean{instOf}\ T\ (\lean{Codes.ofFinite}\ \dots)\ c\ a\in\lean{TCSP}
+\end{equation}
+for every $a$, when $L$, $R$, $T$ and $c$ satisfy the defining clause of \lean{NPtm} (the hypothesis is verbatim that clause). Hence \lean{npTm_le_tcsp}: $\lean{NPtm L}\Rightarrow\lean{PolyRed L TCSP}$, in three lines.
+
+\begin{remark}[non-uniformity]
+The reduction depends on the machine $T$ extracted from \lean{NPtm L}, and on noncomputable codes. This is harmless for the statement, since \lean{PTime} is a predicate on functions realised by a \lean{PT} term with constants. But Lean proves that a reduction exists for each language of \lean{NPtm}; it does not extract the reduction as a program from the verifier, and no uniform or effective reduction is claimed.
+\end{remark}
+
+\subsection{The Karp-style chain}\label{sec:karp}
+%[KARP]
+Each of the following is a \lean{PTime} map with an iff.
+\begin{itemize}\itemsep0pt
+\item \textbf{TCSP $\to$ EXACT-ONE} (\lean{tcspToExact}, \lean{tcsp_iff_exact1}, \lean{ptime_tcspToExact}). After dropping tuples whose length differs from the scope length, three row families over 0--1 variables $p(j,t)$ (constraint $j$ picks its $t$th tuple), $x(X,a)$ and $\bar x(X,a)$ (variable $X$ takes the value $a$, or not): (A) exactly one tuple per constraint; (B) $x(X,a)+\bar x(X,a)=1$; (C) for every constraint $j$, position $i$ (variable $X_i$) and value $a$, the row $\{p(j,t): t[i]=a\}\cup\{\bar x(X_i,a)\}$, so that $x(X_i,a)=1$ exactly when the picked tuple of $j$ has $a$ at position $i$. The value set is all table entries, the same for every occurrence of a variable; if constraints $j_1$ and $j_2$ both contain $X$ and pick tuples with values $a\ne b$ at $X$, then $x(X,a)=1$ by (C) for $j_1$ but $x(X,a)=0$ by (C) for $j_2$, so conflicts are detected.
+\item \textbf{EXACT-ONE $\to$ SUBSET-SUM} (\lean{exactToSS}, \lean{exact1_iff_subsetsum}). EXACT-ONE (\lean{EXACT1}): rows of variable indices; yes iff some Boolean assignment makes exactly one entry of every row true, \emph{counted with multiplicity}, so a row such as $[v,v]$ or an empty row is never satisfiable. With base $B=(\text{number of entries})+2$, a variable $v$ gets the weight $\sum_r(\text{occurrences of $v$ in row }r)B^r$ and the target is $\sum_rB^r$; no carries occur because every digit is at most the row length, below $B$ (\lean{digit_unique}).
+\item \textbf{SUBSET-SUM $\to$ PARTITION} (\lean{ssMap}, \lean{subsetSum_iff_partition}). With $S$ the sum and $t$ the target, append the single entry $\lvert S-2t\rvert=(2t-S)+(S-2t)$ (truncated differences).
+\item \textbf{PARTITION $\to$ \lang{Lonely}} (\lean{partition_le_lonely}, \lean{partition_polyRed_LONELY}), the polynomial-time form in \lean{PT} of the reduction of Paper~A, whose correctness is \lean{reduction_correct_sharp}, \lean{reduction_all_delta}; threshold $1/4$ in the headline, every rational $\delta\in(0,1/2)$ for \lean{LONELY\LD}.
+\item \textbf{3-SAT $\to$ TCSP} (\lean{SAT3}, \lean{sat3ToTcsp}, \lean{sat3_iff_tcsp}, \lean{sat3_polyRed_tcsp}): clauses of at most three literals; one constraint per clause with the $0$-$1$ tuples satisfying it; a longer clause is a no instance by definition. Hence \lean{sat3_polyRed_LONELY}. This is a source problem only: the tableau targets TCSP, and TCSP $\to$ 3-SAT is not built.
+\end{itemize}
+Composing: \lean{tcsp_polyRed_LONELY}, and \lean{tcsp_polyRed_exact1}, \lean{tcsp_polyRed_subsetSum}, \lean{tcsp_polyRed_partition}.
+
+\subsection{The main theorem}\label{sec:main}
+%[MAIN]
+Theorem~\ref{thm:C} is assembled in \lean{NPComplete}. \lean{lonely_np_complete} is $\lean{lonely_npTm}$ together with \lean{npTm_le_tcsp} followed by \lean{tcsp_polyRed_LONELY} at the threshold $1/4$ (the latter being \lean{PolyRed.trans}). \lean{polyRed_machine} and \lean{lonely_np_complete_tm} convert a \lean{PolyRed} into a reduction computed by a \lean{TM2ComputableInPolyTime} machine with finite alphabets (\lean{PTime.tm2_fin}); \lean{lonely_np_complete_bool} and \lean{lonely_np_complete_nat} are instances at \lean{List Bool} and \lean{\ensuremath{\mathbb N}}. Also \lean{npTm_polyRed_exact1}, \lean{npTm_polyRed_subsetSum} and \lean{npTm_polyRed_partition}: every \lean{NPtm} language of a \lean{SerPT} type reduces to each of these, i.e.\ they are NP-hard in the sense above; \lean{npTm_polyRed_lonely\LD} and \lean{lonely\LD_np_complete} give the fixed-threshold form for rational $\delta\in(0,1/2)$, the reduction being the chain up to PARTITION followed by \lean{partition_le_lonely}. The class \lean{NPtm} is defined by machines, and the reductions lie in \lean{PT}: this is the right direction for hardness, since every function of \lean{PT} is computed by a machine of Mathlib (Theorem~\ref{thm:A}).
+
+\section{Method and verification}\label{sec:method}
+
+\subsection{Development and size}
+%[SIZE]
+The development was done in blocks of one or a few modules, each written by one run of a model and built before the next was started. The modules are listed in Table~\ref{tab:size}; counts are line counts of the archive (\texttt{wc -l}). The whole archive has 89 Lean files and 35{,}621 lines; the 14 files added in version 1.4.0 have 3{,}769 lines and the 22 files added in version 1.3.0 have 4{,}990. No proof of the archive uses \lean{sorry} (the word occurs only as part of \lean{sorryAx}, in a comment of the audit file), no file declares an axiom, and \lean{native_decide} occurs only in comments; kernel \lean{decide} is used on closed terms (for example the \lean{noArith_*} checks).
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}L{5.6cm}L{4.9cm}r@{}}\toprule
+modules & content & lines\\\midrule
+\lean{CxCore}, \lean{CxCost}, \lean{CxBSM}, \lean{CxBSM2}, \lean{CxBSM3}, \lean{3b}, \lean{3c}, \lean{CxBSM4}, \lean{4b} & algebra \lean{PT}, cost semantics, stack machine and compiler & 3662\\
+\lean{CxBSM5}, \lean{CxBSM5b} to \lean{CxBSM5e}, \lean{CxBSM6}, \lean{CxBSM7}, \lean{CxBSM7b}, \lean{CxBSM7c}, \lean{CxBSM8}, \lean{CxBSM8b}, \lean{CxBSM8c}, \lean{CxBSM9} & bit programs, expansion, compiler without arithmetic & 3220\\
+\lean{TM2P}, \lean{TM2Pb}, \lean{TM2Q}, \lean{TM2Qb}, \lean{TM2R}, \lean{TM2S}, \lean{TM2T}, \lean{TM2U}, \lean{TM2V}, \lean{TM2W} & serialisation, fragments, simulation, packaging, \lean{InNPD} & 1886\\
+\lean{KarpSS}, \lean{KarpX1}, \lean{KarpCSP} & the three reductions and 3-SAT & 1091\\
+\lean{CLDefs}, \lean{CLStep}, \lean{CLInst}, \lean{CLInst2}, \lean{CLSound}, \lean{CLSound2}, \lean{CLComplete}, \lean{CLComplete2}, \lean{CLPTime}, \lean{NPComplete} & \lean{NPtm}, tableau, headline & 2562\\\midrule
+total of these five groups & & 12421\\\bottomrule
+\end{tabular}
+\caption{The Lean modules of this paper. Further modules used by the chain (\lean{CxNP}, \lean{CxLib}, \lean{CxRed}, \lean{LonelyNP}, \lean{LonelyNPSharp}) hold the verifier, the library and the reduction from PARTITION.}\label{tab:size}
+\end{table}
+
+\subsection{Tests before proofs}
+%[TESTS]
+Each map of Section~\ref{sec:karp} was tested by brute force against its source problem, with controls that must fail. Table~\ref{tab:tests} lists the recorded counts. For SUBSET-SUM $\to$ PARTITION and EXACT-ONE $\to$ SUBSET-SUM the reports record that the test preceded the proofs; for the two maps of \lean{KarpCSP} the interpreted search finished after the proofs compiled, with the definitions fixed before both started and not changed afterwards. For the tableau the test is the computation of \lean{CLInst2} (Section~\ref{sec:tab}). In one test an initial control (a global polarity flip of 3-SAT) gave $0$ mismatches because it preserves satisfiability, and was replaced by a control that does not; this is the failure mode of a control that cannot fail.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}L{3.4cm}L{5.0cm}L{4.4cm}@{}}\toprule
+map & instances (yes) and mismatches & controls (mismatches)\\\midrule
+SUBSET-SUM $\to$ PARTITION & 15{,}620; 0 & broken map: 1{,}922\\
+EXACT-ONE $\to$ SUBSET-SUM & 621{,}436 (278{,}605 yes); 0 & base $B=2$: 68{,}056\\
+TCSP $\to$ EXACT-ONE & 5{,}514 (3{,}671 yes); 0 & without family C: 669; without length normalisation: 1{,}269; value set of one constraint: 1\\
+3-SAT $\to$ TCSP & 98{,}636 (88{,}287 yes); 0 & flipped polarity of the leading literal: 5{,}739; value 2 satisfying every literal: 8{,}535\\\bottomrule
+\end{tabular}
+\caption{Brute-force tests of the maps of Section~\ref{sec:karp}, as recorded in the reports of the Lean runs.}\label{tab:tests}
+\end{table}
+
+\subsection{The axiom audit}
+%[AUDIT]
+The file \lean{AxiomAudit.lean} imports 88 modules and, for every theorem declared in each of them, asks the kernel (\lean{Lean.collectAxioms}) for its axioms; the file does not compile if any theorem depends on an axiom other than \lean{propext}, \lean{Classical.choice} and \lean{Quot.sound}, in particular on \lean{sorryAx} or a \lean{native_decide} axiom. The recorded run covers 88 modules and 5{,}215 theorem constants. This figure counts the kernel constants declared as theorems, including auxiliary and generated ones; $1{,}743$ of them are written as \lean{theorem} or \lean{lemma} at the start of a line in the sources. Negative controls: a scratch theorem proved by \lean{sorry} and one proved by \lean{native_decide} are rejected. Of the 5{,}215 constants, 599 are in the 14 modules added in version~1.4.0 (\lean{TM2W} 13, \lean{KarpSS} 26, \lean{KarpX1} 40, \lean{KarpCSP} 73, \lean{CLDefs} 35, \lean{CLStep} 70, \lean{CLInst} 84, \lean{CLInst2} 0, \lean{CLSound} 82, \lean{CLSound2} 26, \lean{CLComplete} 50, \lean{CLComplete2} 44, \lean{CLPTime} 28, \lean{NPComplete} 28); the remaining 4{,}616 are those recorded for the 74 modules of version~1.3.0. The audit certifies the axioms of what is stated; it does not certify that a statement says what it should, which is the purpose of the reading passes of Section~\ref{sec:readers}.
+
+\subsection{Independent reading passes}\label{sec:readers}
+%[READERS]
+Because a kernel-checked theorem is worth only what its statement means, independent fresh-reader review passes were run on the formal statements and their fidelity, by AI instances that proved and built nothing; they are not human referees, and they checked statements, not proofs, which the kernel does. Their findings were of three kinds: a substantive defect, the weakness of the generic class \lean{InNP}, repaired by \lean{InNPD} and \lean{NPtm} with the side condition \lean{SerPT} (Section~\ref{sec:innp}); corrections of wording and of the statements to be made in papers; and fixes of stale comments in module headers. These findings were applied. Some optional suggestions of the readers were not implemented. The reports are not public, and the archive and its index files do not mention them, so this section cannot be checked from the archive alone.
+
+\section{Limits and related work}\label{sec:limits}
+
+\subsection{Limits}
+%[LIMITS]
+\begin{enumerate}\itemsep0pt
+\item \emph{Multi-stack, not single-tape.} The statement is about Mathlib's multi-stack machines. The standard polynomial simulation of multi-stack machines by single-tape machines is not formalised; Mathlib's translations of \lean{TM2} to \lean{TM1} and \lean{TM0} prove correctness without time bounds.
+\item \emph{Encoding-relative.} Instances are binary trees serialised over four letters, numbers in binary, lists as right-nested pairs. Hardness is stated for types with the side condition \lean{SerPT}.
+\item \emph{Existential polynomials.} Degrees and constants of every running time and witness bound are not stated.
+\item \emph{One direction.} Only $\lean{PT}\subseteq$ Mathlib-polynomial-time is proved (Theorem~\ref{thm:A}); the converse is not, so \lean{PT} is not claimed to capture polynomial time exactly, and \lean{NPtm} is not claimed to equal NP.
+\item \emph{Non-uniform in the machine} (Section~\ref{sec:tab}).
+\item \emph{Weak hardness.} \lean{pseudoDec_spec} and \lean{PTime.pseudoDec} give a pseudo-polynomial decider; the speeds of the hard instances are of exponential size.
+\item \emph{Intermediate problems.} Hardness only, not membership, for \lang{SubsetSum}, \lang{Partition}, EXACT-ONE and TCSP; 3-SAT is a source problem only.
+\item \emph{The fixed threshold.} Hardness for $\lang{Lonely}_\delta$ only for rational $\delta\in(0,1/2)$; membership for every rational $\delta>0$.
+\item \emph{Verification.} The Lean files were built module by module in a development project; no Lean process was run for the assembly of the archive. A clean-copy build of the archive layout (tag v1.4.0) passed on 2026-12-24, run by the author with the commands of the shipped script \texttt{scripts/check\_lean.sh}, one module per process (no \texttt{lake build}); Mathlib was prebuilt and not rebuilt, the Lean toolchain and kernel are trusted, the \texttt{lake} route of the archive's README was not exercised, and the run is not independent; the audit then reported 88 modules and 5{,}215 theorem constants, standard axioms only (record: \texttt{clean\_build/README.md} of archive version 1.4.1). What was verified: the 89 files of the archive are byte-identical to the development tree, in which every module was built and the audit was run after the last edit (run of 2026-12-23, 21:57 UTC). The headers of some earlier modules (among others \lean{CxCost}, \lean{CxLib}, \lean{CxNP}, \lean{CxRed}, the \lean{CxBSM} and \lean{CxGap} families, and \lean{TM2P} to \lean{TM2V}) predate \lean{PT.tm2} and \lean{lonely_np_complete} and say that things are not formalised which later modules prove.
+\item \emph{Prior art.} The relation of this chain to other formalisations of Cook--Levin and of NP-hardness reductions (Section~\ref{sec:limits}, related work) was not examined beyond web pages and abstracts; no definitions were compared.\item \emph{No human referee.} The reading passes of Section~\ref{sec:readers} were done by AI instances and checked statements, not proofs; the other results of the archive are not part of this paper.
+\end{enumerate}
+
+\subsection{Related work}
+%[RELATED]
+\begin{sloppypar}The development uses Mathlib's definitions (\lean{FinTM2}, \lean{TM2ComputableInPolyTime}) and nothing else from computability theory; Mathlib is at the tag \lean{v4.30.0} (commit \lean{c5ea00351c28e24afc9f\allowbreak 0f84379aa41082b1188f}) with Lean 4.30.0. The reductions of Section~\ref{sec:karp} are classical in kind \cite{Karp,GJ}; only their Lean statements are recorded here. The tableau method is that of Cook and Levin, and a Lean formalisation of Cook--Levin is not claimed here as a contribution (see below); here the tableau of a verifier of \lean{NPtm} targets a table-constraint problem rather than satisfiability of a Boolean formula, so that no formula normalisation is needed.
+
+Formalisations of the Cook--Levin theorem exist in Coq \cite{GaherKunze}, where the machine model is the $\lambda$-calculus L, and in Isabelle/HOL \cite{BalbachCL}, with multi-tape Turing machines. For Lean~4, a library on Mathlib states Cook--Levin for SAT and 3-SAT over multi-tape Turing machines \cite{Complexitylib}; a Mathlib-based library of NP-hardness reductions, \lang{SubsetSum} and \lang{Partition} among them, treats cost by a combinator model without Turing machines \cite{PetersHR}; and a Lean~4 library of completeness results via first-order reductions uses descriptive complexity \cite{SenellartGnatenko}. We read only the web pages and abstracts of these (the search was made on 2026-12-24 and limited to the pages listed in the file \texttt{search\_record\_2026-12-24.md} kept with the paper) and did not open the code, nor compare their statements or definitions of NP with those of this paper; in particular nothing is claimed about the relation of the present chain to \cite{Complexitylib}. Mathlib's polynomial-time machines (\lean{TM2ComputableInPolyTime}) were contributed by Spelier and van Gent \cite{Mathlib}. Lean formalisations of the Lonely Runner Conjecture for small numbers of runners are reported in a public repository \cite{ChenLRC}; they concern the conjecture, not its complexity, and we did not check them. The archive records no priority claim of any kind.\end{sloppypar}
+
+\section{AI assistance and reproducibility}\label{sec:ai}
+%[AI]
+The proofs, the Lean code, the checking programs and this text were produced by Anthropic's Claude models under the direction of the author, Vico Bonfioli, who selected the results and takes responsibility for the text. Design reports for the architecture were written by models of the Opus and Fable tiers; the Lean files were written and built by Sonnet-tier runs, one block at a time; the fidelity reading passes of Section~\ref{sec:readers} were done by further runs of the Claude models; this paper was drafted by a Sonnet-tier run from the index files and reports of the archive, with every claim traced to a source in a separate list. No AI system is an author. \textbf{No human expert has read this paper, the Lean files or the programs; none of it has been refereed by a human.} The Lean kernel checks the proofs; independent AI readers checked the fidelity of the statements, with the limits stated in Section~\ref{sec:readers}.
+
+To check the Lean files one needs Lean 4.30.0 and Mathlib at the tag \lean{v4.30.0}. A single Lean process of the project is measured at 4 to 10~GB, so a bare whole-tree \lean{lake build} should not be run on a small machine: build the modules one after the other in dependency order (\lean{lake build LRSpectrumFull.<Module>}, or the script \lean{scripts/check_lean.sh} of the archive), then run \lean{lake env lean LRSpectrumFull/AxiomAudit.lean} from the Lean project root; the audit file is the check. \texttt{SHA256SUMS} covers all files of the archive.
+
+\section*{Data availability}
+\begin{sloppypar}The Lean sources, the long papers, the index files \texttt{RESULTS.md} and \texttt{PROVENANCE.md} and the Rust programs of the exact checks are in the repository \url{https://github.com/ElVec1o/lonely-runner-np-complete}. Version 1.4.1 (2026-12-24 UTC, documentation only; records the clean-copy build): version DOI 10.5281/zenodo.25597100. Version 1.4.0 (2026-12-23 UTC, the version audited for this paper): version DOI 10.5281/zenodo.25582620. Concept DOI (all versions): 10.5281/zenodo.25525017. Earlier versions: 1.0.0, 10.5281/zenodo.25525018; 1.0.1, 10.5281/zenodo.25526944; 1.2.0, 10.5281/zenodo.25546805; 1.2.1, 10.5281/zenodo.25549988; 1.3.0, 10.5281/zenodo.25571870. Code is under Apache-2.0, text under CC-BY-4.0.\end{sloppypar}
+
+\begin{thebibliography}{9}
+\bibitem{Archive} V.~Bonfioli, \emph{Deciding loneliness is NP-complete: papers, Lean 4 sources and exact checks}, archive with Paper~A and Paper~B, \texttt{RESULTS.md} (rows NP-1T1 to NP-1H3) and \texttt{PROVENANCE.md}, version 1.4.1 (the results described were audited in version 1.4.0, DOI 10.5281/zenodo.25582620), \url{https://github.com/ElVec1o/lonely-runner-np-complete}, DOI 10.5281/zenodo.25597100, concept DOI 10.5281/zenodo.25525017.
+\bibitem{GJ} M.~R.~Garey, D.~S.~Johnson, \emph{Computers and Intractability: A Guide to the Theory of NP-Completeness}, W.~H.~Freeman, 1979.
+\bibitem{Karp} R.~M.~Karp, \emph{Reducibility among combinatorial problems}, in: R.~E.~Miller, J.~W.~Thatcher, J.~D.~Bohlinger (eds.), Complexity of Computer Computations, Plenum, New York, 1972, 85--103, doi:10.1007/978-1-4684-2001-2\_9.
+\bibitem{GaherKunze} L.~G\"aher, F.~Kunze, \emph{Mechanising complexity theory: the Cook--Levin theorem in Coq}, in: L.~Cohen, C.~Kaliszyk (eds.), 12th International Conference on Interactive Theorem Proving (ITP 2021), LIPIcs 193, Article 20, 20:1--20:18, Schloss Dagstuhl, 2021, doi:10.4230/LIPIcs.ITP.2021.20.
+\bibitem{BalbachCL} F.~J.~Balbach, \emph{The Cook--Levin theorem}, Archive of Formal Proofs, January 2023, \url{https://isa-afp.org/entries/Cook_Levin.html}.
+\bibitem{Complexitylib} GitHub user SamuelSchlesinger, \emph{Complexitylib V1}, Lean~4 library, version 0.1.0, \url{https://reservoir.lean-lang.org/@SamuelSchlesinger/complexitylib}, accessed 2026-12-24.
+\bibitem{PetersHR} GitHub user DominikPeters, \emph{HardnessReductionsLean}, software repository, \url{https://github.com/DominikPeters/HardnessReductionsLean/}, accessed 2026-12-24.
+\bibitem{SenellartGnatenko} P.~Senellart, A.~Gnatenko, \emph{Descriptive complexity in Lean: completeness by first-order reductions}, arXiv:2609.18261, 2026.
+\bibitem{Mathlib} P.~Spelier, D.~van Gent, file \texttt{Mathlib/Computability/TuringMachine/Computable.lean} of Mathlib (copyright 2020; originally mathlib PR~4048), \url{https://github.com/leanprover-community/mathlib4/blob/master/Mathlib/Computability/TuringMachine/Computable.lean}, accessed 2026-12-24.
+\bibitem{ChenLRC} Repository \texttt{chlciallo/lean4-lonely-runner}, whose README credits H.~Chen, \url{https://github.com/chlciallo/lean4-lonely-runner}, accessed 2026-12-24.
+\end{thebibliography}
+
+\end{document}

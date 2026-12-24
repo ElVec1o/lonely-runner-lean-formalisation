@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this paper, please cite it as below."
+title: "Polynomial-time soundness, NP membership and NP-hardness for the lonely runner problem in Lean 4, relative to NP on Mathlib's multi-stack Turing machines (finite alphabets)"
+abstract: >-
+  For a finite set V of positive integers let ML(V) = max over real t of min over v in V of the distance from tv to the nearest integer. The decision problem Lonely asks, for speeds and a rational threshold delta given in binary, whether ML(V) >= delta. The paper describes the part of an archive of Lean 4 files that checks the complexity-theoretic layer of this problem in the proof assistant, with Mathlib as the only library. Polynomial-time maps are written in an explicit function algebra PT of 19 constructors. Every function of PT, presented as a term of a deep embedding, compiles to a stack machine over binary trees with polynomially many weighted steps, the five arithmetic instructions of that machine being replaced by bit programs with proved weight bounds. The stack machine is simulated by a machine of Mathlib's Turing.TM2 in at most 11W+1 steps for a run of weight W, so that every function of PT is TM2ComputableInPolyTime (the machine built has five stacks over a four-letter alphabet). NPtm is defined as the class of languages with a verifier of this kind and witnesses of polynomially bounded binary length. Then Lonely is NP-complete relative to NPtm, i.e. verifiers polynomial-time on Mathlib's multi-stack Turing machines with finite alphabets, for types with a polynomial-time serialisation (Lean theorem lonely_np_complete): membership and hardness are theorems of the kernel, the hardness reduction being the composition L -> TCSP (a Cook-Levin-style tableau of the verifier) -> EXACT-ONE -> SUBSET-SUM -> PARTITION -> Lonely. The same holds for every fixed rational delta in (0,1/2). The kernel-checked statements depend on no axiom beyond propext, Classical.choice and Quot.sound, for 88 modules and 5,215 theorem constants. Formalisations of Cook-Levin exist in other systems and in other Lean libraries; the chain here is relative to Mathlib's TM2ComputableInPolyTime and has not been compared with them. The paper states what is not claimed (among others: single-tape machines, independence of the encoding, strong hardness, the textbook equality of NPtm with NP), describes a weakness of a generic NP definition found by an independent AI reader, and its repair. The proofs, code and text were produced by Anthropic's Claude models under the direction of the author; no human expert has read this material.
+authors:
+  - family-names: Bonfioli
+    given-names: Vico
+    alias: ElVec1o
+license: CC-BY-4.0
+version: 1.0.0
+date-released: 2026-12-24
+repository-code: "https://github.com/ElVec1o/lonely-runner-lean-formalisation"
+references:
+  - type: software
+    title: "Deciding loneliness is NP-complete: papers, Lean 4 sources and exact checks"
+    authors:
+      - family-names: Bonfioli
+        given-names: Vico
+    version: 1.4.1
+    doi: 10.5281/zenodo.25525017
+    repository-code: "https://github.com/ElVec1o/lonely-runner-np-complete"
+    notes: "Archive concept DOI; version 1.4.1 is 10.5281/zenodo.25597100; the results described were audited in version 1.4.0, 10.5281/zenodo.25582620."

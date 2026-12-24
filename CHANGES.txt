@@ -1,0 +1,12 @@
+Version 1.0.0 (2026-12-24): first assembly.
+- paper/paper.tex, paper/paper.pdf: the paper "Polynomial-time soundness, NP membership and NP-hardness for the lonely runner problem in
+  Lean 4, relative to NP on Mathlib's multi-stack Turing machines (finite alphabets)" (16 pages). paper.tex differs from the working copy only in
+  those four places; paper.pdf was recompiled from it with latexmk (16 pages, no warnings, no overfull boxes, no undefined references).
+  The paper cites the archive at version 1.4.1 (DOI 10.5281/zenodo.25597100, documentation only, records the clean-copy build of
+  2026-12-24) and names version 1.4.0 (DOI 10.5281/zenodo.25582620) as the audited version. Four places of the paper text were changed
+  (\thanks, the Verification item of the limitations, the availability paragraph, the Archive bibitem) so that the paper does not say that
+  no clean-copy build was made; the new wording follows clean_build/README.md of the archive.
+- paper/search_record_2026-12-24.md: the literature search record the paper refers to. Only its first header line was changed
+  (internal job label replaced by a plain title).
+- README.md, LICENSE.md, CITATION.cff, .zenodo.json, SHA256SUMS: release files.
+No Lean process was run for this record; the Lean sources are in the archive.
