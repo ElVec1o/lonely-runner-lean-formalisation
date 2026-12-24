@@ -12,3 +12,11 @@ Version 1.0.0 (2026-12-24): first assembly.
 No Lean process was run for this record; the Lean sources are in the archive.
 
 v1.0.0 DOI record (follow-up commit, no change to the paper): version DOI 10.5281/zenodo.25599223, concept DOI 10.5281/zenodo.25599222.
+
+Version 1.0.1 (2026-12-24): the paper now cites the latest archive version.
+- paper/paper.tex, paper/paper.pdf (16 pages, recompiled with latexmk, no warnings, no overfull boxes, no undefined references): the
+  archive is cited as version 1.4.2 (documentation only, DOI 10.5281/zenodo.25599637, concept DOI 10.5281/zenodo.25525017) in the
+  \thanks, the availability paragraph and the Archive bibitem; the Verification item says "archive version 1.4.1 and later". The availability
+  paragraph keeps the entries of 1.4.1 and 1.4.0 and the statement that the results described were audited in version 1.4.0
+  (DOI 10.5281/zenodo.25582620). No change to any claim, to the Lean results or to any other statement of the paper.
+- README.md, CITATION.cff, .zenodo.json: version 1.0.1 and the archive chain updated to 1.4.2. SHA256SUMS regenerated.

@@ -1,8 +1,8 @@
 # Polynomial-time soundness, NP membership and NP-hardness for the lonely runner problem in Lean 4, relative to NP on Mathlib's multi-stack Turing machines (finite alphabets)
 
-Author: Vico Bonfioli (GitHub: ElVec1o). Version 1.0.0 (2026-12-24). Not peer reviewed; no human expert has read this paper.
+Author: Vico Bonfioli (GitHub: ElVec1o). Version 1.0.1 (2026-12-24). Not peer reviewed; no human expert has read this paper.
 Licence: code Apache-2.0, paper and text CC-BY-4.0 (see `LICENSE.md`).
-Version DOI (1.0.0): 10.5281/zenodo.25599223; concept DOI (all versions): 10.5281/zenodo.25599222.
+Version DOI (1.0.0, earlier version): 10.5281/zenodo.25599223; concept DOI (all versions): 10.5281/zenodo.25599222. The version DOI of 1.0.1 is recorded in a follow-up commit after the deposit.
 
 ## What this is
 
@@ -31,10 +31,11 @@ The Lean sources, the long papers (Paper A and Paper B), `RESULTS.md`, `PROVENAN
 https://github.com/ElVec1o/lonely-runner-np-complete :
 
 - concept DOI (all versions): 10.5281/zenodo.25525017;
-- version 1.4.1 (2026-12-24, documentation only; `lean/` and `scripts/` byte-identical to 1.4.0; records a clean-copy build): 10.5281/zenodo.25597100. **The paper cites this version.**
+- version 1.4.2 (2026-12-24, documentation only; adds a related-work note on Cook-Levin formalisations, "and later versions" wording and a pointer to this paper): 10.5281/zenodo.25599637. **The paper cites this version (the latest at the time of writing).**
+- version 1.4.1 (2026-12-24, documentation only; `lean/` and `scripts/` byte-identical to 1.4.0; records a clean-copy build): 10.5281/zenodo.25597100.
 - version 1.4.0 (2026-12-23): 10.5281/zenodo.25582620. **This is the version audited for the paper**: its counts (89 Lean files, 35,621 lines, 88 modules, 5,215 theorem constants, audit run of 2026-12-23 UTC) are those of 1.4.0, which version 1.4.1 leaves unchanged.
 
-The paper states what the clean-copy build of archive tag v1.4.0 (2026-12-24) does and does not cover: run by the author with the commands of the shipped script, one module per process, Mathlib prebuilt and not rebuilt, the toolchain trusted, the lake route not exercised, not independent; the audit then reported 88 modules and 5,215 theorem constants, standard axioms only (record: `clean_build/README.md` of archive version 1.4.1).
+The paper states what the clean-copy build of archive tag v1.4.0 (2026-12-24) does and does not cover: run by the author with the commands of the shipped script, one module per process, Mathlib prebuilt and not rebuilt, the toolchain trusted, the lake route not exercised, not independent; the audit then reported 88 modules and 5,215 theorem constants, standard axioms only (record: `clean_build/README.md` of archive version 1.4.1 and later).
 
 ## AI assistance
 
