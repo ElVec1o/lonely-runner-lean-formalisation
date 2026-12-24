@@ -28,3 +28,5 @@ Version 1.0.2 (2026-12-24): v1.0.2: corrected the description of HardnessReducti
   proofs and adds a separate explicit cost-model layer in which numbers are charged by bit length, without Turing machines and without a
   statement of NP-completeness, as its README states". The earlier phrase was not supported by any source read. paper/paper.pdf recompiled
   (16 pages). README.md, CITATION.cff, .zenodo.json: version 1.0.2. SHA256SUMS regenerated.
+
+v1.0.2 DOI record (follow-up commit, no change to the paper): version DOI 10.5281/zenodo.25600824.
