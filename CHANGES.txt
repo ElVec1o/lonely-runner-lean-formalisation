@@ -22,3 +22,9 @@ Version 1.0.1 (2026-12-24): the paper now cites the latest archive version.
 - README.md, CITATION.cff, .zenodo.json: version 1.0.1 and the archive chain updated to 1.4.2. SHA256SUMS regenerated.
 
 v1.0.1 DOI record (follow-up commit, no change to the paper): version DOI 10.5281/zenodo.25600322.
+
+Version 1.0.2 (2026-12-24): v1.0.2: corrected the description of HardnessReductionsLean in Section 9.2 (cost layer); no other change.
+- paper/paper.tex line 387: "treats cost by a combinator model without Turing machines" replaced by "states reductions as maps with correctness
+  proofs and adds a separate explicit cost-model layer in which numbers are charged by bit length, without Turing machines and without a
+  statement of NP-completeness, as its README states". The earlier phrase was not supported by any source read. paper/paper.pdf recompiled
+  (16 pages). README.md, CITATION.cff, .zenodo.json: version 1.0.2. SHA256SUMS regenerated.
